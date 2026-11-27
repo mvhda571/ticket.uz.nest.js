@@ -34,7 +34,7 @@ export default function Register() {
         {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
         <input className="w-full rounded-xl border border-slate-200 px-3 py-2.5 outline-none focus:border-teal-500" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ismingiz" required />
         <input className="w-full rounded-xl border border-slate-200 px-3 py-2.5 outline-none focus:border-teal-500" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" required />
-        <input className="w-full rounded-xl border border-slate-200 px-3 py-2.5 outline-none focus:border-teal-500" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Parol" required minLength={6} />
+        <input className="w-full rounded-xl border border-slate-200 px-3 py-2.5 outline-none focus:border-teal-500" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Parol" required minLength={8} />
         <button disabled={loading} className="w-full rounded-xl bg-teal-600 py-2.5 font-medium text-white hover:bg-teal-700 disabled:opacity-60">
           {loading ? '...' : "Ro'yxatdan o'tish"}
         </button>

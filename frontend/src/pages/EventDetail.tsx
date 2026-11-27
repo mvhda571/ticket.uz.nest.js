@@ -8,15 +8,21 @@ export default function EventDetail() {
   const { user } = useAuth();
   const nav = useNavigate();
   const [event, setEvent] = useState<Event | null>(null);
+  const [ownedSeatIds, setOwnedSeatIds] = useState<Set<string>>(new Set());
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = () => {
     if (!id) return;
-    api.event(id).then(setEvent).catch(console.error);
+    Promise.all([api.event(id), user ? api.cart() : Promise.resolve([])])
+      .then(([nextEvent, cart]) => {
+        setEvent(nextEvent);
+        setOwnedSeatIds(new Set(cart.map((item) => item.seatId)));
+      })
+      .catch(console.error);
   };
 
-  useEffect(load, [id]);
+  useEffect(load, [id, user]);
 
   const rows = useMemo(() => {
     if (!event?.seats) return [] as Seat[][];
@@ -34,14 +40,14 @@ export default function EventDetail() {
       return;
     }
     if (seat.status === 'SOLD') return;
-    if (seat.status === 'LOCKED' && seat.lockedBy !== user.id) {
+    if (seat.status === 'LOCKED' && !ownedSeatIds.has(seat.id)) {
       setMsg('Bu o\'rindiq band qilingan');
       return;
     }
     setBusy(seat.id);
     setMsg('');
     try {
-      if (seat.status === 'LOCKED' && seat.lockedBy === user.id) {
+      if (seat.status === 'LOCKED' && ownedSeatIds.has(seat.id)) {
         await api.removeFromCart(seat.id);
         setMsg('O\'rindiq savatdan olib tashlandi');
       } else {
@@ -58,8 +64,8 @@ export default function EventDetail() {
 
   function seatClass(seat: Seat) {
     if (seat.status === 'SOLD') return 'bg-slate-300 text-slate-500 cursor-not-allowed';
-    if (seat.status === 'LOCKED' && seat.lockedBy === user?.id) return 'bg-sky-500 text-white seat-selected';
-    if (seat.status === 'LOCKED') return 'bg-slate-300 text-slate-500 cursor-not-allowed';
+    if (seat.status === 'LOCKED' && ownedSeatIds.has(seat.id)) return 'bg-sky-500 text-white seat-selected';
+    if (seat.status === 'LOCKED') return 'bg-rose-500 text-white cursor-not-allowed';
     return 'bg-emerald-500 text-white hover:bg-emerald-600 cursor-pointer';
   }
 
@@ -94,7 +100,8 @@ export default function EventDetail() {
         <div className="mb-4 flex flex-wrap gap-4 text-sm">
           <span className="flex items-center gap-2"><span className="h-4 w-4 rounded bg-emerald-500" /> Bo'sh</span>
           <span className="flex items-center gap-2"><span className="h-4 w-4 rounded bg-sky-500" /> Tanlangan</span>
-          <span className="flex items-center gap-2"><span className="h-4 w-4 rounded bg-slate-300" /> Sotilgan/Band</span>
+          <span className="flex items-center gap-2"><span className="h-4 w-4 rounded bg-rose-500" /> Band</span>
+          <span className="flex items-center gap-2"><span className="h-4 w-4 rounded bg-slate-300" /> Sotilgan</span>
         </div>
         {msg && <p className="mb-3 rounded-lg bg-teal-50 px-3 py-2 text-sm text-teal-800">{msg}</p>}
         <div className="mb-4 rounded-lg bg-slate-800 py-2 text-center text-sm text-white">SAHNA / EKRAN</div>
@@ -105,7 +112,7 @@ export default function EventDetail() {
               {rowSeats.map((seat) => (
                 <button
                   key={seat.id}
-                  disabled={busy === seat.id || seat.status === 'SOLD' || (seat.status === 'LOCKED' && seat.lockedBy !== user?.id)}
+                  disabled={busy === seat.id || seat.status === 'SOLD' || (seat.status === 'LOCKED' && !ownedSeatIds.has(seat.id))}
                   onClick={() => selectSeat(seat)}
                   className={`h-8 w-8 rounded-md text-xs font-semibold transition ${seatClass(seat)}`}
                   title={`Qator ${seat.row}, o'rindiq ${seat.number}`}

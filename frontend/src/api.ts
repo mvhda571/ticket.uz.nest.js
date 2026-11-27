@@ -1,15 +1,15 @@
 const API = '/api';
 
-function headers() {
-  const token = localStorage.getItem('token');
-  return {
-    'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
-}
-
 async function req<T>(path: string, opts?: RequestInit): Promise<T> {
-  const res = await fetch(`${API}${path}`, { ...opts, headers: { ...headers(), ...opts?.headers } });
+  const isFormData = opts?.body instanceof FormData;
+  const res = await fetch(`${API}${path}`, {
+    ...opts,
+    headers: {
+      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+      ...(localStorage.getItem('token') ? { Authorization: `Bearer ${localStorage.getItem('token')}` } : {}),
+      ...opts?.headers,
+    },
+  });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.message || 'Xatolik yuz berdi');
   return data as T;
@@ -25,16 +25,23 @@ export type Event = {
 };
 export type Seat = {
   id: string; row: number; number: number; status: string;
-  lockedBy?: string | null;
 };
 export type CartItem = {
   id: string; seatId: string; lockedUntil: string;
   seat: Seat & { event: Event };
 };
 export type Ticket = {
-  id: string; qrCode: string; status: string; paidAt: string;
+  id: string; qrCode: string; status: string; paidAt: string | null;
   event: Event; seat: Seat;
   user?: { name: string; email: string };
+};
+export type PaymentInfo = { cardNumber: string; cardHolder: string };
+export type PaymentSubmission = {
+  id: string;
+  status: string;
+  createdAt: string;
+  user: User;
+  tickets: Ticket[];
 };
 
 export const api = {
@@ -53,18 +60,37 @@ export const api = {
   createEvent: (body: object) => req<Event>('/events', { method: 'POST', body: JSON.stringify(body) }),
   updateEvent: (id: string, body: object) => req<Event>(`/events/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   deleteEvent: (id: string) => req(`/events/${id}`, { method: 'DELETE' }),
+  uploadEventImage: (file: File) => {
+    const form = new FormData();
+    form.append('image', file);
+    return req<{ imageUrl: string }>('/events/upload', { method: 'POST', body: form });
+  },
   cart: () => req<CartItem[]>('/cart'),
   addToCart: (seatId: string) => req<CartItem[]>('/cart/add', { method: 'POST', body: JSON.stringify({ seatId }) }),
   removeFromCart: (seatId: string) => req<CartItem[]>(`/cart/${seatId}`, { method: 'DELETE' }),
-  pay: (cardNumber: string) =>
-    req<{ message: string; tickets: Ticket[] }>('/tickets/pay', { method: 'POST', body: JSON.stringify({ cardNumber }) }),
+  paymentInfo: () => req<PaymentInfo>('/tickets/payment-info'),
+  pay: (receipt: File) => {
+    const form = new FormData();
+    form.append('receipt', receipt);
+    return req<{ message: string; submissionId: string; status: string }>('/tickets/pay', { method: 'POST', body: form });
+  },
   myTickets: () => req<Ticket[]>('/tickets/my'),
+  pendingPayments: () => req<PaymentSubmission[]>('/tickets/payments/pending'),
+  approvePayment: (id: string) => req(`/tickets/payments/${id}/approve`, { method: 'POST' }),
+  rejectPayment: (id: string) => req(`/tickets/payments/${id}/reject`, { method: 'POST' }),
+  paymentReceipt: async (id: string) => {
+    const res = await fetch(`${API}/tickets/payments/${id}/receipt`, {
+      headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+    });
+    if (!res.ok) throw new Error('To\'lov cheki yuklanmadi');
+    return URL.createObjectURL(await res.blob());
+  },
   stats: () => req<{ totalTickets: number; totalRevenue: number; byCategory: Record<string, number> }>('/tickets/stats'),
   verify: (q: string) => req<{ valid: boolean; ticket: Ticket }>(`/tickets/verify?q=${encodeURIComponent(q)}`),
 };
 
 export const CAT_LABEL: Record<string, string> = {
-  KONSERT: 'Konsert', KINO: 'Kino', SPORT: 'Sport', TEATR: 'Teatr',
+  KONSERT: 'Konsert', KINO: 'Kino', SPORT: 'Sport', TEATR: 'Teatr', BOSHQA: 'Boshqa',
 };
 
 export function formatPrice(n: number) {
